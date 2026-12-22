@@ -18,6 +18,7 @@ class MainWindow(tk.Tk):
         self.geometry("1080x680")
         self.minsize(820, 540)
         self.resizable(True, True)
+        self.title("Molle-Draw")
         
         #preferences variables
         saved = self.model.settings
@@ -34,7 +35,7 @@ class MainWindow(tk.Tk):
         
         # Style and themes
         self.style = ttk.Style(self)
-        self.style.theme_use("clam")
+        self.style.theme_use("default")
         
         #item registiration
         self.menu_items = []
@@ -45,6 +46,8 @@ class MainWindow(tk.Tk):
         # and they will be initilized here.
         self.build_menubar()
         self.build_layout()
+        print("FROM MODEL:", repr(self.model.settings["dark_mode"]), type(self.model.settings["dark_mode"]))
+        print("FROM BOOLVAR:", repr(self.is_dark_mode.get()))
         self.apply_theme()
         
     ##################################################
@@ -110,9 +113,9 @@ class MainWindow(tk.Tk):
         
         ### LANGUAGE MENU ###
         self.language_menu = tk.Menu(self.menubar,tearoff=0)
-        self.language_menu.add_radiobutton(label="English", variable=self.langprefVar, value="EN", command=self.tempfunc)
-        self.language_menu.add_radiobutton(label="Türkçe", variable=self.langprefVar, value="TR", command=self.tempfunc)
-        self.language_menu.add_radiobutton(label="Čeština", variable=self.langprefVar, value="CS", command=self.tempfunc)
+        self.language_menu.add_radiobutton(label="English", variable=self.langprefVar, value="EN", command=self.on_lang_change)
+        self.language_menu.add_radiobutton(label="Türkçe", variable=self.langprefVar, value="TR", command=self.on_lang_change)
+        self.language_menu.add_radiobutton(label="Čeština", variable=self.langprefVar, value="CS", command=self.on_lang_change)
         # becasue language change will not change how languages present we do not need to use function register_menuitem
         
         #Add cascades 
@@ -140,6 +143,7 @@ class MainWindow(tk.Tk):
 
         self.rowconfigure(0, weight=0)     # Row 0: Search bar
         self.rowconfigure(1, weight=3)     # Row 1: Main workspace
+        self.rowconfigure(2, weight=1)     # Row 2: terminal window and token breakdown notebook
 
         ### SEARCH BAR ###
         self.searchBar = ttk.Frame(self, padding=(8,8,8,4))
@@ -169,9 +173,9 @@ class MainWindow(tk.Tk):
         self.register_layoutitem(self.homeworkmode_button, "btn_homework")
         
         #TEMPORARY!!! dark mode button to test functionality
-        self.temp_dark_mode_btn = ttk.Button(self.searchBar,command=self.toggle_dark_mode)
-        self.temp_dark_mode_btn.grid(row=0, column=4, padx=(0,4))
-        self.temp_dark_mode_btn.config(text="Temp Dark mode")
+        # self.temp_dark_mode_btn = ttk.Button(self.searchBar,command=self.toggle_dark_mode)
+        # self.temp_dark_mode_btn.grid(row=0, column=4, padx=(0,4))
+        # self.temp_dark_mode_btn.config(text="Temp Dark mode")
         
         ### HISTORY BOX ###
         
@@ -183,9 +187,9 @@ class MainWindow(tk.Tk):
         self.history_listbox.grid(row=0,column=0, sticky="ns")
         
         #scrollbar
-        history_scroll = ttk.Scrollbar(self.history_frame, orient="vertical", command=self.history_listbox.yview)
-        history_scroll.grid(row=0, column=1, sticky="ns")
-        self.history_listbox.config(yscrollcommand=history_scroll.set)
+        self.history_scroll = ttk.Scrollbar(self.history_frame, orient="vertical", command=self.history_listbox.yview)
+        self.history_scroll.grid(row=0, column=1, sticky="ns")
+        self.history_listbox.config(yscrollcommand=self.history_scroll.set)
         
         #clear history button
         self.clear_history_button = ttk.Button(self.history_frame,command=self.tempfunc)
@@ -199,54 +203,236 @@ class MainWindow(tk.Tk):
         ### QUICK SETTİNGS and PROPERTIES DISPLAY ###
         self.property_frame = ttk.Labelframe(self, padding=8)
         self.property_frame.grid(row=1, column=2, sticky="ns", padx=(4, 8), pady=4)
+        self.property_frame.config(text=translate("props_title"))
+        #formula
+        self.formula_title_label = ttk.Label(self.property_frame, font=("TkDefaultFont", 9, "bold"))
+        self.formula_title_label.grid(row=0, column=0, sticky="w")
+        self.formula_title_label.config(text=translate("lbl_formula"))
+        
+        self.formula_val_label = ttk.Label(self.property_frame, text="N/A")
+        self.formula_val_label.grid(row=1, column=0, sticky="w",pady=(0,6))
+        
+        #molar mass
+        self.mass_label = ttk.Label(self.property_frame, font=("TkDefaultFont", 9, "bold"))
+        self.mass_label.grid(row=2, column=0, sticky="w")
+        self.mass_label.config(text=translate("lbl_mass"))
+        
+        self.mass_val_label = ttk.Label(self.property_frame, text="N/A")
+        self.mass_val_label.grid(row=3,column=0, sticky="w")
+        
+        #SMILES:
+        self.smiles_str_label = ttk.Label(self.property_frame, font=("TkDefaultFont", 9, "bold"))
+        self.smiles_str_label.grid(row=4, column=0, sticky="w")
+        self.smiles_str_label.config(text=translate("lbl_smiles"))
+        
+        self.smiles_str_label = ttk.Label(self.property_frame, text="N/A")
+        self.smiles_str_label.grid(row=5,column=0, sticky="w")
+        
+        #resolved tier:
+        self.tier_label = ttk.Label(self.property_frame, font=("TkDefaultFont", 9, "bold"))
+        self.tier_label.grid(row=6, column=0, sticky="w")
+        self.tier_label.config(text=translate("lbl_tier"))
+        
+        self.tier_label = ttk.Label(self.property_frame, text="N/A")
+        self.tier_label.grid(row=7,column=0, sticky="w")
         
         
+        ttk.Separator(self.property_frame,orient="horizontal").grid(row=8, column=0,sticky="ew", pady=6)
         
+        #check box buttons (quick settings)
+        
+        #show atom numbers
+        self.checkbox_atom_num = ttk.Checkbutton(self.property_frame,variable=self.atom_numVar, command=self.tempfunc)
+        self.checkbox_atom_num.grid(row=9,column=0,sticky="w",pady=2)
+        self.checkbox_atom_num.config(text=translate("opt_atom_num"))
+        
+        #show terminal CH3
+        self.checkbox_show_CH3 = ttk.Checkbutton(self.property_frame,variable=self.CH3_var, command=self.tempfunc)
+        self.checkbox_show_CH3.grid(row=10,column=0,sticky="w",pady=2)
+        self.checkbox_show_CH3.config(text=translate("show_CH3"))
+        
+        #show explicit H
+        self.checkbox_show_H = ttk.Checkbutton(self.property_frame,variable=self.H_var, command=self.tempfunc)
+        self.checkbox_show_H.grid(row=11,column=0,sticky="w",pady=2)
+        self.checkbox_show_H.config(text=translate("show_H"))
+        
+        #dark mode
+        self.checkbox_dark_mode = ttk.Checkbutton(self.property_frame,variable=self.is_dark_mode, command=self.toggle_dark_mode)
+        self.checkbox_dark_mode.grid(row=12,column=0,sticky="w",pady=2)
+        self.checkbox_dark_mode.config(text=translate("opt_dark_mode"))
+        
+        ### TERMINAL and TIER BREAKDOWN ###
+        
+        self.terminal_notebook = ttk.Notebook(self)
+        self.terminal_notebook.grid(row=2,column=0,columnspan=3,sticky="nsew", padx=8, pady=(2,4))
+        
+        self.overview_tab = ttk.Frame(self.terminal_notebook, padding=4)
+        self.overview_tab.columnconfigure(0, weight=1)
+        self.overview_tab.rowconfigure(0, weight=1)
+        self.overview_text = tk.Text(self.overview_tab, height=6, state="disabled", wrap="word")
+        self.overview_text.grid(row=0, column=0, sticky="nsew")
+
+        self.tierone_tab = ttk.Frame(self.terminal_notebook, padding=4)
+        self.tierone_tab.columnconfigure(0, weight=1)
+        self.tierone_tab.rowconfigure(0, weight=1)
+        self.tierone_text = tk.Text(self.tierone_tab, height=6, state="disabled", wrap="word")
+        self.tierone_text.grid(row=0, column=0, sticky="nsew")
+        
+        self.pyopsin_tab = ttk.Frame(self.terminal_notebook, padding=4)
+        self.pyopsin_tab.columnconfigure(0, weight=1)
+        self.pyopsin_tab.rowconfigure(0, weight=1)
+        self.pyopsin_text = tk.Text(self.pyopsin_tab, height=6, state="disabled", wrap="word")
+        self.pyopsin_text.grid(row=0, column=0, sticky="nsew")
+        
+        self.pubchempy_tab = ttk.Frame(self.terminal_notebook, padding=4)
+        self.pubchempy_tab.columnconfigure(0, weight=1)
+        self.pubchempy_tab.rowconfigure(0, weight=1)
+        self.pubchempy_text = tk.Text(self.pubchempy_tab, height=6, state="disabled", wrap="word")
+        self.pubchempy_text.grid(row=0, column=0, sticky="nsew")
+        
+        self.terminal_notebook.add(self.overview_tab, text=translate("ntb_overview_tab"))
+        self.terminal_notebook.add(self.tierone_tab, text=translate("tab_tier1"))
+        self.terminal_notebook.add(self.pyopsin_tab, text=translate("tab_tier2"))
+        self.terminal_notebook.add(self.pubchempy_tab, text=translate("tab_tier3"))
+        self.register_layoutitem(self.terminal_notebook, "tab_tier3", tab=self.pubchempy_tab)
+        
+        ### STATUS BAR ??? ### #not sure what to put here but I can put something :)
+        status_frame = ttk.Frame(self, padding=(8, 2, 8, 6))
+        status_frame.grid(row=3, column=0, columnspan=3, sticky="ew")
+        self.status_label = ttk.Label(status_frame, anchor="w")
+        self.status_label.pack(fill="x")
+        self.status_label.config(text=translate("status_ready"))
+
         
     ##################################################
     # FUNCTIONALİTY
     
     def apply_theme(self):
-        # if self.is_dark_mode:
-        #     gray = "#1e1e1e"
-        #     light_gray = "#252526"
-        #     light = "#e0e0e0"
-        # else:
-        #     light = "#FFFFFF"
-        #     dark_gray = "#111111"
-        
-        if self.is_dark_mode:
+        if self.is_dark_mode.get():
             color = {
-            "bg": "#1e1e1e",
-            "panel": "#252526",
-            "fg": "#e0e0e0",
-            "hover": "#383838",
-            "border": "#444444",
+                "bg": "#1e1e1e",
+                "panel": "#252526",
+                "fg": "#e0e0e0",
+                "hover": "#383838",
+                "border": "#444444",
+                "trough": "#161616",
+                "thumb": "#2e2e30",
             }
         else:
             color = {
-            "bg": "#f0f0f0",
-            "panel": "#ffffff",
-            "fg": "#111111",
-            "hover": "#e0e0e0",
-            "border": "#cccccc",
+                "bg": "#d9d9d9",
+                "panel": "#ffffff",
+                "fg": "#000000",
+                "hover": "#ececec",
+                "border": "#a3a3a3",
+                "trough": "#c3c3c3",
+                "thumb": "#d9d9d9",
             }
             
-            
+        self.style.configure(
+            ".",
+            background=color["bg"],
+            foreground=color["fg"],
+            troughcolor=color["trough"],
+            bordercolor=color["border"],
+            lightcolor=color["bg"],
+            darkcolor=color["bg"],
+            focuscolor=color["border"],
+        )
+
         #styling with stylename configuration in other words ttk items
-        self.style.configure("TMenubutton", fieldbackground=color["panel"], foreground=color["fg"]) # I thought we were using ttk menubutton so I implemented this but we use tk but in case we use I will keep it here
-        self.style.configure("TEntry", fieldbackground=color["panel"], foreground=color["fg"], insertcolor=color["fg"], bordercolor=color["border"])
         self.style.configure("TFrame", background=color["bg"])
         self.style.configure("TLabel", background=color["bg"], foreground=color["fg"])
         self.style.configure("TLabelframe", background=color["bg"], bordercolor=color["border"])
         self.style.configure("TLabelframe.Label", background=color["bg"], foreground=color["fg"])
-        self.style.configure("TButton", background=color["panel"], foreground=color["fg"])
-        self.style.configure("T")
-        
-        self.style.map("TButton", background=[("active", color["hover"])])
-        #Non ttk items 
-        self.draw_space.config(bg=color["bg"])
-        # menu bar and menubar items
+        self.style.configure("TMenubutton", fieldbackground=color["panel"], foreground=color["fg"])
+
+        self.style.configure(
+            "TButton",
+            background=color["bg"],
+            foreground=color["fg"],
+            bordercolor=color["border"],
+            lightcolor=color["bg"],
+            darkcolor=color["bg"],
+        )
+        self.style.map(
+            "TButton",
+            background=[("pressed", color["hover"]), 
+                        ("active", color["hover"])],
+        )
+
+        self.style.configure(
+            "TEntry",
+            fieldbackground=color["panel"],
+            foreground=color["fg"],
+            insertcolor=color["fg"],
+            bordercolor=color["border"],
+            lightcolor=color["panel"],
+            darkcolor=color["panel"],
+        )
+
+        self.style.configure("TCheckbutton", background=color["bg"], foreground=color["fg"])
+        self.style.map(
+            "TCheckbutton",
+            background=[("active", color["hover"])],
+            indicatorcolor=[("selected", color["fg"]), 
+                            ("!selected", color["panel"])],
+        )
+
+        self.style.configure("TRadiobutton", background=color["bg"], foreground=color["fg"])
+        self.style.map(
+            "TRadiobutton",
+            background=[("active", color["hover"])],
+            indicatorcolor=[("selected", color["fg"]), 
+                            ("!selected", color["panel"])],
+        )
+
+        self.style.configure(
+            "TScrollbar",
+            background=color["thumb"],
+            troughcolor=color["trough"],
+            arrowcolor=color["fg"],
+            bordercolor=color["border"],
+            lightcolor=color["thumb"],
+            darkcolor=color["thumb"],
+        )
+        self.style.map(
+            "TScrollbar",
+            background=[("pressed", color["border"]), 
+                        ("active", color["hover"])],
+            arrowcolor=[("disabled", color["border"])],
+        )
+
+        self.style.configure("TNotebook", background=color["bg"], bordercolor=color["border"])
+        self.style.configure(
+            "TNotebook.Tab",
+            background=color["bg"],
+            foreground=color["fg"],
+            bordercolor=color["border"],
+        )
+        self.style.map(
+            "TNotebook.Tab",
+            background=[("selected", color["panel"]), 
+                        ("active", color["hover"])],
+            foreground=[("selected", color["fg"])],
+        )
+
+        # Classic tk widgets
+        self.config(bg=color["bg"])
+        self.draw_space.config(
+            bg=color["panel"],
+            highlightbackground=color["border"],
+            highlightcolor=color["border"],
+        )
+        self.history_listbox.config(
+            bg=color["panel"],
+            fg=color["fg"],
+            selectbackground=color["hover"],
+            selectforeground=color["fg"],
+            highlightbackground=color["border"],
+            highlightcolor=color["border"],
+        )
+
         for menu in (
             self.menubar,
             self.file_menu,
@@ -254,10 +440,9 @@ class MainWindow(tk.Tk):
             self.submenu_search,
             self.settings_menu,
             self.language_menu,
-            # I dont like how the menu bar is the same color as the window and not a little lighter or darker I will change it eventually.
         ):
             menu.config(
-                bg=color["panel"],
+                bg=color["bg"],
                 fg=color["fg"],
                 activebackground=color["hover"],
                 activeforeground=color["fg"],
@@ -265,13 +450,60 @@ class MainWindow(tk.Tk):
                 bd=0,
                 activeborderwidth=0,
             )
-            
-        self.config(bg=color["bg"])
+
+        for text_box in (
+            self.tierone_text,
+            self.pyopsin_text,
+            self.pubchempy_text,
+            self.overview_text,
+        ):
+            text_box.config(
+                bg=color["panel"],
+                fg=color["fg"],
+                insertbackground=color["fg"],
+                selectbackground=color["hover"],
+                selectforeground=color["fg"],
+                highlightbackground=color["border"],
+                highlightcolor=color["border"],
+            )
         
     def toggle_dark_mode(self):
-        self.is_dark_mode = not self.is_dark_mode
         self.apply_theme()
         
+    def apply_language(self):
+        translate = self.model.translations
+        
+        self.generate_button.config(text=translate("btn_generate"))
+        self.clear_button.config(text=translate("btn_clear"))
+        self.homeworkmode_button.config(text=translate("btn_homework"))
+        self.history_frame.config(text=translate("history_title"))
+        self.clear_history_button.config(text=translate("btn_clear_history"))
+
+        self.property_frame.config(text=translate("props_title"))
+        self.formula_title_label.config(text=translate("lbl_formula"))
+        self.mass_label.config(text=translate("lbl_mass"))
+        self.smiles_str_label.config(text=translate("lbl_smiles"))
+        self.tier_label.config(text=translate("lbl_tier"))
+
+        self.checkbox_atom_num.config(text=translate("opt_atom_num"))
+        self.checkbox_show_CH3.config(text=translate("opt_terminal_ch3"))
+        self.checkbox_show_H.config(text=translate("opt_explicit_h"))
+        self.checkbox_dark_mode.config(text=translate("opt_dark_mode"))
+
+        self.terminal_notebook.tab(0, text=translate("tab_staircase"))
+        self.tierone_tab.tab(1, text=translate("tab_tier1"))
+        self.pyopsin_tab.tab(2, text=translate("tab_tier2"))
+        self.pubchempy_tab.tab(3, text=translate("tab_tier3"))
+        self.status_label.config(text=translate("status_ready"))
+        
+        for menu, index, key in self.menu_items:
+            menu.entryconfig(index, label=translate(key))
+    
+    def on_lang_change(self):
+        self.model.settings["language"] = self.langprefVar.get()
+        self.model.save_settings()
+        self.apply_language()
+    
     def tempfunc(self):
         """
            temporary test function to test the UI buttons.

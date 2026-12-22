@@ -6,13 +6,12 @@ DEFAULT_SETTINGS = {
     "search_mode": 0,
     "dark_mode": False,
     "show_atom_numbers": False,
-    "show_terminal_ch3": False,
-    "show_explicit_h": False,
+    "show_CH3": False,
+    "show_H": False,
 }
 
 TRANSLATIONS = {
     "EN": {
-        "app_title": "Molle-Draw",
         "menu_file": "File",
         "menu_save": "Save Image...",
         "menu_save_as": "Save As...",
@@ -47,8 +46,6 @@ TRANSLATIONS = {
         "show_H": "Show Explicit H",
         "opt_dark_mode": "Dark Mode",
         "tab_staircase": "Search Staircase Trace",
-        "tab_tokens": "Tier 1 Token Breakdown",
-        "status_ready": "Ready — Enter an IUPAC molecule name above.",
         "hw_title": "Homework & Answer Key Generator",
         "hw_instructions": "Enter one IUPAC molecule name per line:",
         "hw_mix_label": "Question Format:",
@@ -59,9 +56,14 @@ TRANSLATIONS = {
         "hw_btn_create": "Generate Worksheet & Answer Key PDFs",
         "settings_title": "Application Settings",
         "settings_save": "Save & Apply",
+        "ntb_overview_tab": "Overview",
+        "tab_tier1": "Tier 1 Token Breakdown",
+        "tab_tier2": "PyOPSIN Token Breakdown",
+        "tab_tier3": "PubChemPy Token Breakdown",
+        "status_ready": "Ready... Enter an IUPAC molecule name above.",
+
     },
     "CS": {
-        "app_title": "Molle-Draw",
         "menu_file": "Soubor",
         "menu_save": "Uložit obrázek...",
         "menu_save_as": "Uložit jako...",
@@ -95,9 +97,7 @@ TRANSLATIONS = {
         "show_CH3": "Koncové skupiny CH3",
         "show_H": "Všechny vodíky (H)",
         "opt_dark_mode": "Tmavý režim",
-        "tab_staircase": "Průběh vyhledávání",
-        "tab_tokens": "Rozbor tokenů (1. vrstva)",
-        "status_ready": "Připraveno — Zadejte název IUPAC výše.",
+        "tab_staircase": "Průběh vyhledávání",        
         "hw_title": "Generátor pracovního listu a klíče",
         "hw_instructions": "Zadejte jeden název IUPAC na řádek:",
         "hw_mix_label": "Formát otázek:",
@@ -108,9 +108,14 @@ TRANSLATIONS = {
         "hw_btn_create": "Vygenerovat pracovní list a klíč PDF",
         "settings_title": "Nastavení aplikace",
         "settings_save": "Uložit a použít",
+        "ntb_overview_tab": "Přehled",
+        "tab_tier1": "Rozbor tokenů (1. vrstva)",
+        "tab_tier2": "Rozbor tokenů (PyOPSIN",
+        "tab_tier3": "Rozbor tokenů (PubChemPy)",
+        "status_ready": "Připraveno... Zadejte název IUPAC výše.",
+
     },
     "TR": {
-        "app_title": "Molle-Draw",
         "menu_file": "Dosya",
         "menu_save": "Resmi Kaydet...",
         "menu_save_as": "Farklı Kaydet...",
@@ -145,8 +150,6 @@ TRANSLATIONS = {
         "show_H": "Tüm Hidrojenleri (H) Göster",
         "opt_dark_mode": "Karanlık Mod",
         "tab_staircase": "Arama Basamakları",
-        "tab_tokens": "Katman 1 Token Analizi",
-        "status_ready": "Hazır — Yukarıya bir IUPAC molekül adı girin.",
         "hw_title": "Ödev ve Cevap Anahtarı Oluşturucu",
         "hw_instructions": "Her satıra bir IUPAC molekül adı yazın:",
         "hw_mix_label": "Soru Formatı:",
@@ -157,6 +160,12 @@ TRANSLATIONS = {
         "hw_btn_create": "Ödev ve Cevap Anahtarı PDF Oluştur",
         "settings_title": "Uygulama Ayarları",
         "settings_save": "Kaydet ve Uygula",
+        "ntb_overview_tab": "Genel Bakış",
+        "tab_tier1": "Katman 1 Token Analizi",
+        "tab_tier2": "PyOPSIN Token Analizi",
+        "tab_tier3": "PubChemPy Token Analizi",
+        "status_ready": "Hazır... Yukarıya bir IUPAC molekül adı girin.",
+
     },
 }
 
@@ -168,7 +177,6 @@ class MolEngine:
     def __init__(self, settings_path="settings.json"):
         self.settings_path = settings_path
         self.settings = self.load_settings()
-        self.history = []
 
     def load_settings(self):
         """

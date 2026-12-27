@@ -1,5 +1,10 @@
 import json
 import os
+import pyopsin
+import pubchempy as pcp
+from rdkit import Chem
+from rdkit.Chem import Descriptors, Draw, rdMolDescriptors
+
 
 DEFAULT_SETTINGS = {
     "language": "EN",
@@ -8,6 +13,17 @@ DEFAULT_SETTINGS = {
     "show_atom_numbers": False,
     "show_CH3": False,
     "show_H": False,
+}
+
+SEARCH_MODE_ROUTES = {
+    0: [1, 2, 3],  # Hybrid
+    1: [1, 2],     # Offline Only
+    2: [2, 3],     # PyOPSIN and PubChemPy
+    3: [3],        # Online Only
+    4: [1],        # Tier 1 Only
+    5: [2],        # PyOPSIN Only
+    6: [3],        # PubChemPy Only
+    7: [1, 2, 3],  # Custom (placeholder)
 }
 
 TRANSLATIONS = {
@@ -61,6 +77,7 @@ TRANSLATIONS = {
         "tab_tier2": "PyOPSIN Token Breakdown",
         "tab_tier3": "PubChemPy Token Breakdown",
         "status_ready": "Ready... Enter an IUPAC molecule name above.",
+        "no_image_mesagebox_info": "Molle-Draw, No molecule image to save yet."
 
     },
     "CS": {
@@ -110,9 +127,10 @@ TRANSLATIONS = {
         "settings_save": "Uložit a použít",
         "ntb_overview_tab": "Přehled",
         "tab_tier1": "Rozbor tokenů (1. vrstva)",
-        "tab_tier2": "Rozbor tokenů (PyOPSIN",
+        "tab_tier2": "Rozbor tokenů (PyOPSIN)",
         "tab_tier3": "Rozbor tokenů (PubChemPy)",
         "status_ready": "Připraveno... Zadejte název IUPAC výše.",
+        "no_image_mesagebox_info": "Molle-Draw, No molecule image to save yet."
 
     },
     "TR": {
@@ -165,18 +183,20 @@ TRANSLATIONS = {
         "tab_tier2": "PyOPSIN Token Analizi",
         "tab_tier3": "PubChemPy Token Analizi",
         "status_ready": "Hazır... Yukarıya bir IUPAC molekül adı girin.",
+        "no_image_mesagebox_info": "Molle-Draw, No molecule image to save yet."
 
     },
 }
 
 class MolEngine:
-    """
-    Model class for Molle-Draw.
-    """
-
     def __init__(self, settings_path="settings.json"):
         self.settings_path = settings_path
         self.settings = self.load_settings()
+        self.history = []
+        self._opsin = None
+        
+    ##################################################
+    # SETTINGS, TRANSLATIONS & HISTORY
 
     def load_settings(self):
         """
@@ -193,26 +213,156 @@ class MolEngine:
         return data
 
     def save_settings(self, new_data=None):
-        """
-        saves the selected settings.
-        """
         if new_data is not None:
             self.settings = new_data
         with open(self.settings_path, "w", encoding="utf-8") as f:
             json.dump(self.settings, f, indent=4, ensure_ascii=False)
 
-    def translations(self, key):
-        """
-        lookup for TRANSLATIONS dictionary of dictioanries,
-        takes general backend name of the setting/word gives out 
-        a string of the word in the prefered language
-
-        Args:
-            key (str): setting name, word or phrase general backend name
-
-        Returns:
-            str: string of the setting name, word or phrase's translation in the prefered language.
-        """
+    def translations(self, key: str) -> str:
         lang = self.settings.get("language", "EN")
         lang_dict = TRANSLATIONS.get(lang, TRANSLATIONS["EN"])
         return lang_dict.get(key, key)
+
+    def add_to_history(self, query: str):
+        query = (query or "").strip()
+        if not query:
+            return
+        if query in self.history:
+            self.history.remove(query)
+        self.history.insert(0, query)
+
+    def clear_history(self):
+        self.history.clear()
+
+    ##################################################
+    # TIERS: IUPAC -> (smiles | None, log)
+
+    def tier1(self, query: str) -> tuple[str | None, str]:
+        return None, f"Input: {query}\nTier 1 custom parser not implemented yet."
+
+    def run_pyopsin(self, query: str) -> tuple[str | None, str]:
+        try:
+            if self._opsin is None:
+                self._opsin = pyopsin.PyOpsin(
+                    exit_on_error=False,
+                    capture_message=False,
+                )
+            out = self._opsin.to_smiles_single(query)
+            if isinstance(out, str) and out.strip():
+                smiles = out.strip()
+                return smiles, f"Input: {query}\nResolved SMILES: {smiles}"
+            return None, f"Input: {query}\nPyOPSIN returned no SMILES."
+        except Exception as exc:
+            return None, f"Input: {query}\nPyOPSIN error: {exc}"
+
+    def run_pubchempy(self, query: str):
+        try:
+            compounds = pcp.get_compounds(query, "name")
+        except Exception as exc:
+            return None, f"Input: {query}\nPubChemPy error: {exc}"
+
+        if not compounds:
+            return None, f"Input: {query}\nNo matching compound found on PubChem."
+
+        compound = compounds[0]
+        smiles = (
+            getattr(compound, "smiles", None)
+            or getattr(compound, "isomeric_smiles", None)
+            or getattr(compound, "canonical_smiles", None)
+        )
+        if not smiles:
+            return None, f"Input: {query}\nFound CID {compound.cid}, but no SMILES returned."
+
+        log = (
+            f"Input: {query}\n"
+            f"CID: {compound.cid}\n"
+            f"PubChem IUPAC: {compound.iupac_name or 'N/A'}\n"
+            f"Resolved SMILES: {smiles}"
+        )
+        return smiles, log
+    
+    ##################################################
+    # RDKIT: SMILES -> INFO & IMAGE
+
+    def enrich(self, smiles: str) -> dict:
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            return {"formula": "N/A", "mass": "N/A"}
+
+        return {
+            "formula": rdMolDescriptors.CalcMolFormula(mol),
+            "mass": f"{Descriptors.MolWt(mol):.2f} g/mol",
+        }
+
+    def imagifymolecule(self, smiles: str):
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            return None
+
+        if self.settings.get("show_H"):
+            mol = Chem.AddHs(mol)
+        if self.settings.get("show_atom_numbers"):
+            for atom in mol.GetAtoms():
+                atom.SetAtomMapNum(atom.GetIdx() + 1)
+
+        opts = Draw.MolDrawOptions()
+        opts.explicitMethyl = bool(self.settings.get("show_CH3"))
+        return Draw.MolToImage(mol, size=(500, 400), options=opts)
+
+    ##################################################
+    # COMBINATOR
+
+    def resolve(self, iupac_name: str) -> dict:
+        query = (iupac_name or "").strip()
+        mode = self.settings.get("search_mode", 0)
+        route = SEARCH_MODE_ROUTES.get(mode, [1, 2, 3])
+
+        tiers = {
+            1: ("Tier 1 (Custom)", self.tier1),
+            2: ("Tier 2 (PyOPSIN)", self.run_pyopsin),
+            3: ("Tier 3 (PubChemPy)", self.run_pubchempy),
+        }
+
+        logs = {1: "Skipped.", 2: "Skipped.", 3: "Skipped."}
+        overview = [f"Query: {query}", f"Route: {route}"]
+        smiles = None
+        tier_name = "Not Found"
+
+        for tier_num in route:
+            label, func = tiers[tier_num]
+            found_smiles, log = func(query)
+            logs[tier_num] = log
+
+            if found_smiles:
+                smiles = found_smiles
+                tier_name = label
+                overview.append(f"[{label}] SUCCESS -> {smiles}")
+                break
+            overview.append(f"[{label}] MISS")
+
+        info = {"formula": "N/A", "mass": "N/A"}
+        image = None
+        if smiles:
+            info = self.enrich(smiles)
+            image = self.imagifymolecule(smiles)
+            if image is None:
+                overview.append("[RDKit] Failed to parse SMILES.")
+
+        return {
+            "formula": info["formula"],
+            "mass": info["mass"],
+            "smiles": smiles or "N/A",
+            "tier": tier_name,
+            "image": image,
+            "overview_log": "\n".join(overview),
+            "tier1_log": logs[1],
+            "tier2_log": logs[2],
+            "tier3_log": logs[3],
+        }
+
+
+if __name__ == "__main__":
+    engine = MolEngine()
+    res = engine.resolve("ethanol")
+    print(res["overview_log"])
+    print("Formula:", res["formula"], "| Mass:", res["mass"], "| Image:", res["image"] is not None)
